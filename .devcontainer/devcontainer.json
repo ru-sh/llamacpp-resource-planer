@@ -1,0 +1,24 @@
+// For format details, see https://aka.ms/devcontainer.json
+{
+  "name": "Llama Resource Planner",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:0-20-bullseye",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {
+      "nodeVersion": "18"
+    },
+    "ghcr.io/devcontainers/features/typescript:1": {},
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-vscode.vscode-typescript-next",
+        "bradlc.vscode-tailwindcss",
+        "esbenp.prettier-vscode",
+        "dbaeumer.vscode-eslint"
+      ]
+    }
+  },
+  "postCreateCommand": "yarn install",
+  "remoteUser": "node"
+}
