@@ -19,6 +19,7 @@ export interface ModelMetadata {
     rms_norm_eps?: number;
     vocab_size?: number;
     context_length?: number;
+    max_position_embeddings?: number;
     // MoE (Mixture of Experts) fields
     expert_count?: number;
     expert_used_count?: number;
@@ -41,6 +42,7 @@ export interface ModelInfo {
   quantization: string;
   metadata: ModelMetadata;
   estimatedSize: number;
+  localFilePath?: string; // For local file mode
 }
 
 export interface HardwareSpec {

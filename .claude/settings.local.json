@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(yarn add:*)",
+      "Bash(yarn build:*)",
+      "Bash(node inspect-glm-metadata.mjs:*)",
+      "Bash(git checkout:*)",
+      "Bash(node /workspace/llama-resource-planner/inspect-glm-metadata.mjs:*)",
+      "Bash(curl:*)",
+      "Bash(python3:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

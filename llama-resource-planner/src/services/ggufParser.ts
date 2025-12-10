@@ -190,12 +190,15 @@ export class GGUFParserService {
 
   /**
    * Detect tensor names and patterns from GGUF file
-   * This can be used to understand the model's layer structure
+   * This can be used to understand the model's layer structure and infer MoE
    */
   async detectTensorPatterns(url: string): Promise<{
     layerPattern: string | null;
     maxLayer: number | null;
     tensorTypes: Set<string>;
+    isMoE: boolean;
+    expertCount: number | null;
+    expertFeedForwardLength: number | null;
   }> {
     try {
       const parsedGGUF: GGUFParseOutput = await gguf(url);
@@ -203,6 +206,9 @@ export class GGUFParserService {
       const tensorTypes = new Set<string>();
       let maxLayer = -1;
       let layerPattern: string | null = null;
+      let isMoE = false;
+      let expertCount: number | null = null;
+      let expertFeedForwardLength: number | null = null;
 
       // Analyze tensor names to detect patterns
       for (const tensorInfo of parsedGGUF.tensorInfos) {
@@ -222,16 +228,59 @@ export class GGUFParserService {
           layerPattern = 'layers';
         }
 
+        // Detect MoE expert tensors (e.g., "blk.0.ffn_gate_exps.weight", "blk.0.ffn_up_exps.weight")
+        if (name.includes('_exps.weight') || name.includes('_exps.bias')) {
+          isMoE = true;
+
+          // Try to infer expert count from tensor shape
+          // MoE expert tensors have shape [..., expert_count]
+          if (tensorInfo.shape && tensorInfo.shape.length >= 3) {
+            const lastDim = tensorInfo.shape[tensorInfo.shape.length - 1];
+            if (typeof lastDim === 'number' && lastDim > 1) {
+              expertCount = Number(lastDim);
+              console.log(`Detected MoE with ${expertCount} experts from tensor ${name} with shape [${tensorInfo.shape.join(', ')}]`);
+            } else if (typeof lastDim === 'bigint') {
+              expertCount = Number(lastDim);
+              console.log(`Detected MoE with ${expertCount} experts from tensor ${name} with shape [${tensorInfo.shape.join(', ')}]`);
+            }
+          }
+
+          // Infer expert FFN size from ffn_up_exps or ffn_gate_exps
+          if ((name.includes('ffn_up_exps') || name.includes('ffn_gate_exps')) && tensorInfo.shape && tensorInfo.shape.length >= 3) {
+            // Shape is typically [hidden_size, ffn_size, expert_count]
+            const ffnDim = tensorInfo.shape[1];
+            if (typeof ffnDim === 'number') {
+              expertFeedForwardLength = Number(ffnDim);
+              console.log(`Detected expert FFN length ${expertFeedForwardLength} from tensor ${name}`);
+            } else if (typeof ffnDim === 'bigint') {
+              expertFeedForwardLength = Number(ffnDim);
+              console.log(`Detected expert FFN length ${expertFeedForwardLength} from tensor ${name}`);
+            }
+          }
+        }
+
+        // Detect MoE router/gating network (e.g., "blk.0.ffn_gate_inp.weight")
+        if (name.includes('ffn_gate_inp')) {
+          isMoE = true;
+        }
+
         // Extract tensor type (e.g., "ffn_up", "attn_q", etc.)
         const parts = name.split('.');
         const type = parts[parts.length - 1];
         tensorTypes.add(type);
       }
 
+      if (isMoE) {
+        console.log(`MoE detected: expertCount=${expertCount}, expertFeedForwardLength=${expertFeedForwardLength}`);
+      }
+
       return {
         layerPattern,
         maxLayer: maxLayer >= 0 ? maxLayer : null,
-        tensorTypes
+        tensorTypes,
+        isMoE,
+        expertCount,
+        expertFeedForwardLength
       };
     } catch (error) {
       console.error('Error detecting tensor patterns:', error);

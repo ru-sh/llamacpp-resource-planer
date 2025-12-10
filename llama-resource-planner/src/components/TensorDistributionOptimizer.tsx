@@ -33,6 +33,11 @@ const TensorDistributionOptimizer: React.FC<TensorDistributionOptimizerProps> = 
   // Check if user is using latency-optimized with RPC nodes (suboptimal)
   const showRpcWarning = selectedStrategy === 'latency-optimized' && activeNodes.length > 0;
 
+  // Determine if optimizer is useful in current setup
+  const hasMultipleGpus = hardware.gpuCount > 1;
+  const hasRpcNodes = activeNodes.length > 0;
+  const isOptimizerUseful = hasMultipleGpus || hasRpcNodes || !model;
+
   const handleOptimize = () => {
     const result = tensorDistributionOptimizer.optimizeDistribution(
       model,
@@ -61,12 +66,21 @@ const TensorDistributionOptimizer: React.FC<TensorDistributionOptimizerProps> = 
     setShowPreview(false);
   };
 
-  if (activeNodes.length === 0) {
+  // Show helpful message only if single GPU and no RPC nodes
+  if (!isOptimizerUseful && hardware.gpuCount === 1) {
     return (
       <div className="bg-white p-6 rounded-lg shadow">
         <h2 className="text-xl font-semibold mb-4">Automatic Tensor Distribution</h2>
         <div className="text-center py-8 text-gray-500">
-          <p>Add and activate RPC nodes to use automatic tensor distribution optimization.</p>
+          <p className="mb-2">Automatic optimization is most useful for:</p>
+          <ul className="text-sm text-left inline-block mt-2 space-y-1">
+            <li>• Multi-GPU local setups (configure in Hardware Config)</li>
+            <li>• Distributed inference with RPC nodes</li>
+            <li>• Optimizing GPU-to-CPU offloading</li>
+          </ul>
+          <p className="mt-4 text-xs">
+            Current setup: Single GPU. You can still use manual tensor distribution below.
+          </p>
         </div>
       </div>
     );

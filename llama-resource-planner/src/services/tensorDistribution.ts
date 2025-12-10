@@ -985,16 +985,6 @@ export class TensorDistributionOptimizer {
     }
 
     const activeNodes = rpcNodes.filter(node => node.active);
-    if (activeNodes.length === 0) {
-      return {
-        patterns: [],
-        description: 'No active RPC nodes',
-        estimatedMainGpuUsage: model.estimatedSize,
-        estimatedAdditionalGpuUsage: [],
-        estimatedRpcUsage: []
-      };
-    }
-
     const config = model.metadata.config || {};
     const numLayers = config.num_hidden_layers || 32;
     const isMoE = this.isMoEModel(model);

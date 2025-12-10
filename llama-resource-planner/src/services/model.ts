@@ -299,6 +299,46 @@ export class ModelService {
         }
       }
 
+      // Final fallback: If MoE fields are still missing, try to detect from tensor patterns
+      if (!metadata.config?.expert_count) {
+        console.log('MoE fields missing, attempting tensor pattern detection...');
+        try {
+          const ggufFile = await hfService.findGGUFFileForQuantization(baseModelId, quantization, metadata);
+          if (ggufFile) {
+            console.log(`Detecting tensor patterns from: ${ggufFile.url}`);
+            const tensorPatterns = await ggufParserService.detectTensorPatterns(ggufFile.url);
+
+            if (tensorPatterns.isMoE) {
+              console.log('✓ MoE detected from tensor patterns!');
+              if (!metadata.config) {
+                metadata.config = {};
+              }
+
+              if (tensorPatterns.expertCount !== null) {
+                metadata.config.expert_count = tensorPatterns.expertCount;
+                console.log(`  Expert count: ${tensorPatterns.expertCount}`);
+              }
+
+              if (tensorPatterns.expertFeedForwardLength !== null) {
+                metadata.config.expert_feed_forward_length = tensorPatterns.expertFeedForwardLength;
+                console.log(`  Expert FFN length: ${tensorPatterns.expertFeedForwardLength}`);
+              }
+
+              // If expert_used_count is not set, use a reasonable default (2 for top-2 routing)
+              if (!metadata.config.expert_used_count) {
+                metadata.config.expert_used_count = 2;
+                console.log(`  Expert used count: 2 (default top-2 routing)`);
+              }
+
+              console.log('Updated config with tensor pattern detection:', metadata.config);
+            }
+          }
+        } catch (patternError) {
+          console.error('Error detecting tensor patterns:', patternError);
+          console.warn('Continuing without MoE detection');
+        }
+      }
+
       let estimatedSize = 0;
       if (ggufFiles.length > 0) {
         // Filter for the specific quantization file
@@ -313,14 +353,85 @@ export class ModelService {
         if (matchingFiles.length > 0) {
           // Use the size of the matching quantization file(s)
           const totalSize = matchingFiles.reduce((sum, file) => sum + (file.size || 0), 0);
-          console.log(`Found ${matchingFiles.length} matching files, total size: ${totalSize} bytes`);
+          const filesWithSize = matchingFiles.filter(f => f.size && f.size > 0).length;
+          console.log(`Found ${matchingFiles.length} matching files, ${filesWithSize} with size info, total size: ${totalSize} bytes`);
 
-          if (totalSize > 0) {
+          // Only use siblings size if ALL files have size information
+          if (totalSize > 0 && filesWithSize === matchingFiles.length) {
             estimatedSize = totalSize / (1024 ** 3); // Convert to GB
+            console.log(`Using size from siblings: ${estimatedSize.toFixed(2)} GB`);
           } else {
-            // Files matched but no size info, fall back to calculation
-            console.warn(`Matched files have no size info, using parameter-based estimation`);
-            estimatedSize = this.estimateModelSize(metadata, quantization) / (1024 ** 3);
+            // Files matched but no size info, try fetching from tree endpoint
+            console.warn(`Matched files have no size info, fetching from tree endpoint...`);
+
+            // Extract the subdirectory from the first matched file path
+            // e.g., "UD-Q4_K_XL/MiniMax-M2-UD-Q4_K_XL-00001-of-00003.gguf" -> "UD-Q4_K_XL"
+            const firstFilePath = matchingFiles[0].rfilename;
+            const subdirMatch = firstFilePath.match(/^([^/]+)\//);
+            const subdir = subdirMatch ? subdirMatch[1] : null;
+
+            console.log(`Detected subdirectory: ${subdir || 'root'}`);
+
+            try {
+              // Fetch from the specific subdirectory if found, otherwise root
+              const treePath = subdir ? `${baseModelId}/tree/main/${subdir}` : `${baseModelId}/tree/main`;
+              console.log(`Fetching from: ${treePath}`);
+
+              const treeFilesResponse = await fetch(`https://huggingface.co/api/models/${treePath}`);
+              if (!treeFilesResponse.ok) {
+                throw new Error(`Failed to fetch tree: ${treeFilesResponse.status}`);
+              }
+              const treeFiles = await treeFilesResponse.json();
+
+              console.log(`Fetched ${treeFiles.length} files from tree endpoint`);
+
+              interface TreeFile {
+                type: string;
+                path: string;
+                size?: number;
+              }
+
+              const treeGgufFiles = (treeFiles as TreeFile[]).filter(f =>
+                f.type === 'file' &&
+                (f.path.endsWith('.gguf') || f.path.endsWith('.GGUF'))
+              );
+              console.log(`Found ${treeGgufFiles.length} GGUF files in tree`);
+              if (treeGgufFiles.length > 0) {
+                console.log(`First 5 GGUF files:`, treeGgufFiles.slice(0, 5).map(f => f.path));
+              }
+
+              // Match files from tree using the same pattern
+              const matchingTreeFiles = treeGgufFiles.filter(file => {
+                // For subdirectory queries, match against just the filename
+                // For root queries, match against the full path
+                const pathToMatch = subdir ? file.path : file.path;
+                const matches = quantizationPattern.test(pathToMatch);
+                if (matches) {
+                  console.log(`✓ Tree file matched: ${file.path}`);
+                }
+                return matches;
+              });
+              console.log(`Matched ${matchingTreeFiles.length} files from tree with pattern ${quantizationPattern}`);
+
+              if (matchingTreeFiles.length > 0) {
+                const treeTotalSize = matchingTreeFiles.reduce((sum: number, file: TreeFile) => sum + (file.size || 0), 0);
+                console.log(`Found ${matchingTreeFiles.length} matching files from tree, total size: ${treeTotalSize} bytes`);
+                if (treeTotalSize > 0) {
+                  estimatedSize = treeTotalSize / (1024 ** 3); // Convert to GB
+                } else {
+                  // Still no size, fall back to calculation
+                  console.warn(`Tree files also have no size info, using parameter-based estimation`);
+                  estimatedSize = this.estimateModelSize(metadata, quantization) / (1024 ** 3);
+                }
+              } else {
+                console.warn(`No matching files in tree, using parameter-based estimation`);
+                estimatedSize = this.estimateModelSize(metadata, quantization) / (1024 ** 3);
+              }
+            } catch (treeError) {
+              console.error('Error fetching tree files:', treeError);
+              console.warn(`Falling back to parameter-based estimation`);
+              estimatedSize = this.estimateModelSize(metadata, quantization) / (1024 ** 3);
+            }
           }
         } else {
           // If no matching file found, fall back to estimation
