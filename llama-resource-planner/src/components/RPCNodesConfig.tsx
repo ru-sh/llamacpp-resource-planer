@@ -12,6 +12,7 @@ const RPCNodesConfig: React.FC<RPCNodesConfigProps> = ({ nodes, onChange }) => {
     name: '',
     address: '',
     vram: 24,
+    gpuCount: 1,
     latency: 50,
     active: true
   });
@@ -29,6 +30,7 @@ const RPCNodesConfig: React.FC<RPCNodesConfigProps> = ({ nodes, onChange }) => {
       name: '',
       address: '',
       vram: 24,
+      gpuCount: 1,
       latency: 50,
       active: true
     });
@@ -115,7 +117,7 @@ const RPCNodesConfig: React.FC<RPCNodesConfigProps> = ({ nodes, onChange }) => {
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
             <div>
               <label className="block text-sm font-medium text-blue-900 mb-1">
-                VRAM (GB)
+                VRAM per GPU (GB)
               </label>
               <input
                 type="number"
@@ -126,7 +128,21 @@ const RPCNodesConfig: React.FC<RPCNodesConfigProps> = ({ nodes, onChange }) => {
                 className="w-full px-3 py-2 border border-blue-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
               />
             </div>
-            
+
+            <div>
+              <label className="block text-sm font-medium text-blue-900 mb-1">
+                Number of GPUs
+              </label>
+              <input
+                type="number"
+                min="1"
+                max="8"
+                value={newNode.gpuCount}
+                onChange={(e) => setNewNode({ ...newNode, gpuCount: parseInt(e.target.value) || 1 })}
+                className="w-full px-3 py-2 border border-blue-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              />
+            </div>
+
             <div>
               <label className="block text-sm font-medium text-blue-900 mb-1">
                 Latency (ms)
@@ -140,7 +156,7 @@ const RPCNodesConfig: React.FC<RPCNodesConfigProps> = ({ nodes, onChange }) => {
                 className="w-full px-3 py-2 border border-blue-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
               />
             </div>
-            
+
             <div className="flex items-end">
               <div className="flex items-center">
                 <input
@@ -190,7 +206,9 @@ const RPCNodesConfig: React.FC<RPCNodesConfigProps> = ({ nodes, onChange }) => {
                   <div className="flex items-center space-x-3 mb-1">
                     <div className={`w-3 h-3 rounded-full flex-shrink-0 ${node.active ? 'bg-green-400' : 'bg-gray-400'}`}></div>
                     <span className="font-medium">{node.name}</span>
-                    <span className="text-sm text-gray-600">({node.vram} GB VRAM)</span>
+                    <span className="text-sm text-gray-600">
+                      ({node.gpuCount || 1}× {node.vram} GB = {((node.gpuCount || 1) * node.vram).toFixed(0)} GB total)
+                    </span>
                   </div>
                   <div className="ml-6 text-sm text-gray-600">
                     <code className="bg-gray-100 px-2 py-1 rounded">{node.address}</code>

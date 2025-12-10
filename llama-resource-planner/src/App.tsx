@@ -4,6 +4,7 @@ import HardwareConfig from './components/HardwareConfig';
 import RPCNodesConfig from './components/RPCNodesConfig';
 import CommandPreview from './components/CommandPreview';
 import ModelArchitectureVisualization from './components/ModelArchitectureVisualization';
+import TensorDistributionOptimizer from './components/TensorDistributionOptimizer';
 import { modelService } from './services/model';
 import type { ModelInfo, RPCNode } from './types';
 // @ts-expect-error: file-saver module is used for saving files and doesn't have type declarations
@@ -32,7 +33,12 @@ function App() {
     });
     const [rpcNodes, setRpcNodes] = useState<RPCNode[]>(() => {
       const saved = localStorage.getItem('llama-planner-rpc-nodes');
-      return saved ? JSON.parse(saved) : [];
+      const nodes = saved ? JSON.parse(saved) : [];
+      // Migration: add gpuCount to existing nodes that don't have it
+      return nodes.map((node: RPCNode) => ({
+        ...node,
+        gpuCount: node.gpuCount || 1
+      }));
     });
     const [enableRpc, setEnableRpc] = useState(() => {
       const saved = localStorage.getItem('llama-planner-enable-rpc');
@@ -336,29 +342,21 @@ function App() {
         </header>
         
         {/* Model Selection - Full Width */}
-        <ModelSelector onModelSelect={handleModelSelect} />
-        
+        <ModelSelector onModelSelect={handleModelSelect} currentModel={model} />
+
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          {/* Left Column - Model Architecture Visualization */}
-          <div className="space-y-8">
-            <ModelArchitectureVisualization
-              model={model}
-              quantization={model?.quantization || 'unknown'}
-            />
-          </div>
-          
-          {/* Right Column - All Configuration Panels */}
+          {/* Left Column - Configuration Panels */}
           <div className="space-y-8">
             <HardwareConfig
               onSubmit={handleHardwareUpdate}
               initialValues={hardware}
             />
-            
+
             <RPCNodesConfig
               nodes={rpcNodes}
               onChange={handleRpcNodesChange}
             />
-            
+
             {rpcNodes.length > 0 && (
               <div className="bg-white p-6 rounded-lg shadow">
                 <div className="flex items-center space-x-3">
@@ -376,10 +374,10 @@ function App() {
                 </div>
               </div>
             )}
-            
+
             <div className="bg-white p-6 rounded-lg shadow">
               <h2 className="text-xl font-semibold mb-4">Configuration Management</h2>
-              
+
               <div className="space-y-4">
                 <div>
                   <button
@@ -392,7 +390,7 @@ function App() {
                     <span>Export Configuration</span>
                   </button>
                 </div>
-                
+
                 <div>
                   <label className="w-full px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors duration-200 flex items-center justify-center space-x-2 cursor-pointer">
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -407,7 +405,7 @@ function App() {
                     />
                   </label>
                 </div>
-                
+
                 <div className="pt-4 border-t border-gray-200">
                   <h3 className="text-sm font-medium text-gray-700 mb-2">Save Configuration</h3>
                   <div className="flex space-x-2">
@@ -436,7 +434,7 @@ function App() {
                     </button>
                   </div>
                 </div>
-                
+
                 <div className="pt-4 border-t border-gray-200">
                   <h3 className="text-sm font-medium text-gray-700 mb-2">Load Configuration</h3>
                   <div className="space-y-1 max-h-40 overflow-y-auto">
@@ -472,7 +470,16 @@ function App() {
                 </div>
               </div>
             </div>
-            
+          </div>
+
+          {/* Right Column - Model Visualization and Other Panels */}
+          <div className="space-y-8">
+            <ModelArchitectureVisualization
+              model={model}
+              quantization={model?.quantization || 'unknown'}
+              allocationPatterns={tensorDistribution}
+            />
+
             <div className="bg-white p-6 rounded-lg shadow">
               <h2 className="text-xl font-semibold mb-4">Generation Parameters</h2>
               
@@ -701,8 +708,17 @@ function App() {
               </div>
             </div>
             
+            <TensorDistributionOptimizer
+              model={model}
+              hardware={hardware}
+              rpcNodes={rpcNodes}
+              onApplyDistribution={(patterns) => setTensorDistribution(patterns)}
+              contextSize={contextSize}
+              kvCachePrecision={kvCachePrecision}
+            />
+            
             <div className="bg-white p-6 rounded-lg shadow">
-              <h2 className="text-xl font-semibold mb-4">Tensor Distribution</h2>
+              <h2 className="text-xl font-semibold mb-4">Manual Tensor Distribution</h2>
               
               <div className="space-y-3 mb-4">
                 {tensorDistribution.map((pattern, index) => (
@@ -747,22 +763,110 @@ function App() {
                     <p className="text-gray-700 mt-1">Keep low-numbered attention layers on GPU (more compute intensive)</p>
                   </div>
                   <div className="p-3 bg-blue-50 rounded text-sm">
-                    <code>blk\\.61\\.ffn_(up|down|gate)_exps=RPC1</code>
-                    <p className="text-gray-700 mt-1">Offload specific expert layers to RPC node 1 (MoE models)</p>
-                  </div>
-                  <div className="p-3 bg-blue-50 rounded text-sm">
                     <code>blk\\.(10|15|20)\\.attn_k\\.weight=CPU</code>
                     <p className="text-gray-700 mt-1">Offload specific attention key weights to CPU to save GPU memory</p>
                   </div>
                 </div>
               </div>
-              
+
+              {model && model.metadata.config?.expert_count && (
+                <div className="mt-4 border-t border-gray-200 pt-4">
+                  <h3 className="text-sm font-medium text-gray-900 mb-3 flex items-center">
+                    <span className="mr-2">🧠 MoE-Specific Patterns</span>
+                    <span className="text-xs font-normal text-purple-600 bg-purple-50 px-2 py-0.5 rounded">
+                      {model.metadata.config.expert_count} experts detected
+                    </span>
+                  </h3>
+                  <p className="text-xs text-gray-600 mb-3">
+                    Choose based on available VRAM. Click to apply pattern:
+                  </p>
+                  <div className="space-y-2">
+                    <div className="p-3 bg-purple-50 rounded text-sm border border-purple-200">
+                      <div className="flex justify-between items-start mb-2">
+                        <div className="flex-1">
+                          <code className="text-purple-900">.ffn_.*_exps.=CPU</code>
+                          <p className="text-gray-700 mt-1">
+                            <strong>Maximum offload</strong> - All MoE experts to CPU (gate, up, down). Use when VRAM is very limited.
+                          </p>
+                        </div>
+                        <button
+                          onClick={() => setTensorDistribution(['.ffn_.*_exps.=CPU'])}
+                          className="ml-2 px-2 py-1 bg-purple-600 text-white text-xs rounded hover:bg-purple-700"
+                        >
+                          Apply
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="p-3 bg-purple-50 rounded text-sm border border-purple-200">
+                      <div className="flex justify-between items-start mb-2">
+                        <div className="flex-1">
+                          <code className="text-purple-900">.ffn_(up|down)_exps.=CPU</code>
+                          <p className="text-gray-700 mt-1">
+                            <strong>Selective offload</strong> - Only up/down experts to CPU, keep gate on GPU. Balanced approach.
+                          </p>
+                        </div>
+                        <button
+                          onClick={() => setTensorDistribution(['.ffn_(up|down)_exps.=CPU'])}
+                          className="ml-2 px-2 py-1 bg-purple-600 text-white text-xs rounded hover:bg-purple-700"
+                        >
+                          Apply
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="p-3 bg-purple-50 rounded text-sm border border-purple-200">
+                      <div className="flex justify-between items-start mb-2">
+                        <div className="flex-1">
+                          <code className="text-purple-900">.ffn_up_exps.=CPU</code>
+                          <p className="text-gray-700 mt-1">
+                            <strong>Minimal offload</strong> - Only up experts to CPU (largest). Keep gate/down on GPU for best performance.
+                          </p>
+                        </div>
+                        <button
+                          onClick={() => setTensorDistribution(['.ffn_up_exps.=CPU'])}
+                          className="ml-2 px-2 py-1 bg-purple-600 text-white text-xs rounded hover:bg-purple-700"
+                        >
+                          Apply
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="p-3 bg-purple-50 rounded text-sm border border-purple-200">
+                      <div className="flex justify-between items-start mb-2">
+                        <div className="flex-1">
+                          <code className="text-purple-900 text-xs">\\.(6|7|8|9|[0-9][0-9]|[0-9][0-9][0-9])\\.ffn_.*_exps.=CPU</code>
+                          <p className="text-gray-700 mt-1">
+                            <strong>Layer-range targeting</strong> - Offload experts only from layer 6 onwards. Early layers on GPU.
+                          </p>
+                        </div>
+                        <button
+                          onClick={() => setTensorDistribution(['\\.(6|7|8|9|[0-9][0-9]|[0-9][0-9][0-9])\\.ffn_.*_exps.=CPU'])}
+                          className="ml-2 px-2 py-1 bg-purple-600 text-white text-xs rounded hover:bg-purple-700"
+                        >
+                          Apply
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 p-3 bg-yellow-50 rounded border border-yellow-200">
+                    <p className="text-xs text-yellow-800">
+                      <strong>💡 Tip:</strong> MoE models use sparse activation - only {model.metadata.config.expert_used_count || 2} of {model.metadata.config.expert_count} experts activate per token.
+                      CPU offloading can be efficient since most experts stay idle.
+                    </p>
+                  </div>
+                </div>
+              )}
+
               <div className="mt-4 border-t border-gray-200 pt-4">
                 <h3 className="text-sm font-medium text-gray-900 mb-3">Pattern Syntax</h3>
                 <ul className="text-sm text-gray-700 space-y-1">
                   <li><strong>blk\\.[0-9]+\\.</strong>: Match specific transformer blocks by number</li>
                   <li><strong>ffn_.*</strong>: Match all Feed-Forward Network tensors (up_proj, down_proj, gate_proj)</li>
                   <li><strong>attn_.*</strong>: Match all Attention tensors (q_proj, k_proj, v_proj, o_proj)</li>
+                  <li><strong>ffn_.*_exps</strong>: Match MoE expert layers (gate_exps, up_exps, down_exps)</li>
+                  <li><strong>ffn_(up|down)_exps</strong>: Match only specific MoE expert types</li>
                   <li><strong>{"RPC{number}"}</strong>: Offload to specific RPC node (RPC1, RPC2, etc.)</li>
                   <li><strong>=CPU/GPU</strong>: Target for tensor offloading</li>
                 </ul>

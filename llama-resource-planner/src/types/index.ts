@@ -5,6 +5,10 @@ export interface ModelMetadata {
   pipeline_tag: string | null;
   tags: string[];
   library_name: string | null;
+  siblings?: Array<{
+    rfilename: string;
+    size?: number;
+  }>;
   config?: {
     architeture?: string;
     hidden_size?: number;
@@ -15,6 +19,10 @@ export interface ModelMetadata {
     rms_norm_eps?: number;
     vocab_size?: number;
     context_length?: number;
+    // MoE (Mixture of Experts) fields
+    expert_count?: number;
+    expert_used_count?: number;
+    expert_feed_forward_length?: number;
   };
   cardData?: {
     language?: string[];
@@ -23,6 +31,7 @@ export interface ModelMetadata {
     metrics?: string[];
     model_size?: string;
     tags?: string[];
+    base_model?: string | string[]; // Base model reference (e.g., "Qwen/Qwen3-Next-80B-A3B-Instruct")
   };
 }
 
@@ -46,7 +55,8 @@ export interface RPCNode {
   id: string;
   name: string;
   address: string; // RPC server address (e.g., "192.168.1.100:50052")
-  vram: number; // in GB
+  vram: number; // in GB (VRAM per GPU)
+  gpuCount: number; // Number of GPUs on this RPC node
   latency: number; // in ms
   active: boolean;
 }

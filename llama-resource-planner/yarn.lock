@@ -385,6 +385,13 @@
     "@eslint/core" "^0.17.0"
     levn "^0.4.1"
 
+"@huggingface/gguf@^0.3.2":
+  version "0.3.2"
+  resolved "https://registry.yarnpkg.com/@huggingface/gguf/-/gguf-0.3.2.tgz#069e1d01eaea398eaba8a5c160e00277d9773e45"
+  integrity sha512-MIrSwiwiqvoYABhaqXx8H9CW+LCILVA+/S00BoFTaev+Snp7keCzr52vGcUbEdZbukJYeVjKOjaeGXya8eIllQ==
+  dependencies:
+    "@huggingface/tasks" "^0.19.47"
+
 "@huggingface/hub@^2.7.0":
   version "2.7.0"
   resolved "https://registry.yarnpkg.com/@huggingface/hub/-/hub-2.7.0.tgz#fe1a8d551c52309283cad55c34b2a88b1420aea2"
@@ -406,6 +413,11 @@
   version "0.5.1"
   resolved "https://registry.yarnpkg.com/@huggingface/jinja/-/jinja-0.5.1.tgz#081d334ddcf6237f65561ae3d665bb713a8ff74f"
   integrity sha512-yUZLld4lrM9iFxHCwFQ7D1HW2MWMwSbeB7WzWqFYDWK+rEb+WldkLdAJxUPOmgICMHZLzZGVcVjFh3w/YGubng==
+
+"@huggingface/tasks@^0.19.47":
+  version "0.19.65"
+  resolved "https://registry.yarnpkg.com/@huggingface/tasks/-/tasks-0.19.65.tgz#a6c7256c7b98a4671204633a38e02f220abf4fca"
+  integrity sha512-ecP5bMLwZRKsln6IhTkicIt8Wzn7cYquKYBkJe7K2qkIvvnhzT32wf9dvvFjRqv+cDzdVxOLEdT0DUkVzGiV5A==
 
 "@huggingface/tasks@^0.19.63", "@huggingface/tasks@^0.19.64":
   version "0.19.64"

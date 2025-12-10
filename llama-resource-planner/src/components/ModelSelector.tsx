@@ -1,15 +1,26 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { modelService } from '../services/model';
 import type { ModelInfo } from '../types';
 
 interface ModelSelectorProps {
   onModelSelect: (model: ModelInfo) => void;
+  currentModel?: ModelInfo | null;
 }
 
-const ModelSelector: React.FC<ModelSelectorProps> = ({ onModelSelect }) => {
-  const [modelId, setModelId] = useState('');
+const ModelSelector: React.FC<ModelSelectorProps> = ({ onModelSelect, currentModel }) => {
+  const [modelId, setModelId] = useState(() => {
+    // Initialize with current model ID if available
+    return currentModel ? `${currentModel.name}:${currentModel.quantization}` : '';
+  });
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Update modelId when currentModel changes (e.g., from localStorage)
+  useEffect(() => {
+    if (currentModel) {
+      setModelId(`${currentModel.name}:${currentModel.quantization}`);
+    }
+  }, [currentModel]);
 
   const handleSelect = async () => {
     if (!modelId.trim()) return;

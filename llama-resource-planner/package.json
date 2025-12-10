@@ -10,6 +10,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@huggingface/gguf": "^0.3.2",
     "@huggingface/hub": "^2.7.0",
     "@huggingface/inference": "^4.13.3",
     "axios": "^1.13.2",
